@@ -1,44 +1,154 @@
 #!/system/bin/sh
 
-# Disable tethering detection properties.
-resetprop tether_dun_required 0
-resetprop net.tethering.noprovisioning true
-resetprop tether_entitlement_check_state 0
+MODDIR="${0%/*}"
+LOGFILE="${MODDIR}/service.log"
+PATH="/data/adb/magisk:/data/adb/ksu/bin:/data/adb/ap/bin:${PATH}"
+export PATH
 
-# Wait for boot to complete before applying iptables rules,
-# since network interfaces may not be up yet.
-until [ "$(getprop sys.boot_completed)" = 1 ]; do
+log_msg() {
+	TS="$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo 'boot')"
+	printf '[%s] %s\n' "$TS" "$1" >> "$LOGFILE" 2>/dev/null
+	if command -v log >/dev/null 2>&1; then
+		log -t tether_unblock "$1" 2>/dev/null
+	fi
+}
+
+: > "$LOGFILE" 2>/dev/null
+log_msg "Starting tether_unblock (Android $(getprop ro.build.version.release) / API $(getprop ro.build.version.sdk), $(getprop ro.product.model), kernel $(uname -r))"
+
+# Disable tethering provisioning check via system property.
+if command -v resetprop >/dev/null 2>&1; then
+	resetprop net.tethering.noprovisioning true
+	log_msg "Set net.tethering.noprovisioning=true"
+else
+	log_msg "WARNING: resetprop not found; skipping net.tethering.noprovisioning"
+fi
+
+# Wait for boot to complete before applying settings and netfilter rules.
+until [ "$(getprop sys.boot_completed)" = "1" ]; do
 	sleep 1
 done
 
-# Increment TTL/HL on tethering interfaces so that tethered traffic
-# appears to originate from this device.
-# Rules are added for all interfaces unconditionally — iptables matches
-# on interface name regardless of whether it exists yet, so rules will
-# take effect when tethering is enabled and the interface is created.
-# rndis0: USB tethering, wlan0/wlan1/ap0: Wi-Fi hotspot, bt-pan: Bluetooth.
-HAS_IPTABLES=false
-HAS_IP6TABLES=false
-[ -x "$(command -v iptables)" ] && HAS_IPTABLES=true
-[ -x "$(command -v ip6tables)" ] && HAS_IP6TABLES=true
-
-for IFACE in rndis0 wlan0 wlan1 ap0 bt-pan; do
-	if $HAS_IPTABLES; then
-		iptables  -t mangle -A PREROUTING  -i "$IFACE" -j TTL --ttl-inc 1
-		iptables  -t mangle -I POSTROUTING -o "$IFACE" -j TTL --ttl-inc 1
+# Wait for Settings provider to become ready (important on Android 16/17+).
+WAIT=0
+while [ "$WAIT" -lt 30 ]; do
+	if command -v settings >/dev/null 2>&1 && settings get global device_provisioned >/dev/null 2>&1; then
+		break
 	fi
-
-	if $HAS_IP6TABLES; then
-		ip6tables -t mangle -A PREROUTING  ! -p icmpv6 -i "$IFACE" -j HL --hl-inc 1
-		ip6tables -t mangle -I POSTROUTING ! -p icmpv6 -o "$IFACE" -j HL --hl-inc 1
-	fi
+	WAIT=$((WAIT + 1))
+	sleep 1
 done
 
-# Fallback: if the kernel lacks TTL/HL iptables targets, set default
-# values via /proc so at least traffic from this device has correct values.
-if ! $HAS_IPTABLES || ! grep -q TTL /proc/net/ip_tables_targets 2>/dev/null; then
-	echo 64 > /proc/sys/net/ipv4/ip_default_ttl
+# Disable carrier DUN APN enforcement, entitlement checks, and hardware offload.
+if command -v settings >/dev/null 2>&1; then
+	settings put global tether_dun_required 0 2>/dev/null
+	settings put global tether_entitlement_check_state 0 2>/dev/null
+	settings put global tether_offload_disabled 1 2>/dev/null
+	log_msg "Applied Settings.Global: tether_dun_required=0, tether_entitlement_check_state=0, tether_offload_disabled=1"
+else
+	log_msg "WARNING: settings command not found"
 fi
-if ! $HAS_IP6TABLES || ! grep -q HL /proc/net/ip6_tables_targets 2>/dev/null; then
-	echo 64 > /proc/sys/net/ipv6/conf/all/hop_limit
+
+# Disable Tethering APEX eBPF software offload so forwarded packets pass through netfilter.
+if command -v device_config >/dev/null 2>&1; then
+	device_config put tethering override_tether_enable_bpf_offload false 2>/dev/null
+	log_msg "Applied device_config: tethering/override_tether_enable_bpf_offload=false"
 fi
+
+add_ipt_rule() {
+	tool="$1"
+	action="$2"
+	shift 2
+	if "$tool" -t mangle -C "$@" 2>/dev/null; then
+		return 0
+	fi
+	"$tool" -t mangle "$action" "$@" 2>/dev/null
+}
+
+IPV4_OK=false
+IPV6_OK=false
+
+# Modern Android / Pixel (including Pixel 9/10/11 Pro on Android 17+) tethering interfaces:
+# - USB: rndis+ (legacy RNDIS), ncm+ (modern CDC-NCM), usb+
+# - Wi-Fi hotspot: wlan1, wlan2 (Pixel concurrent AP), ap0, ap_br+ (bridged dual-band AP), swlan+, softap+
+# - Bluetooth / Ethernet: bt-pan, eth+
+# Note: wlan0 is intentionally excluded as it is the primary Wi-Fi client (STA) interface on modern Android.
+
+# Tier 1: iptables / ip6tables (xt_HL TTL/HL targets).
+# Set TTL/HL to 65 in PREROUTING so that after kernel routing decrements by 1,
+# all tethered clients (Windows TTL=128, macOS/Linux/iOS/Android TTL=64) exit at 64.
+if command -v iptables >/dev/null 2>&1; then
+	IPV4_ALL_OK=true
+	for IFACE in rndis+ ncm+ usb+ wlan1 wlan2 ap0 ap_br+ swlan+ softap+ bt-pan eth+; do
+		if ! add_ipt_rule iptables -A PREROUTING -i "$IFACE" -j TTL --ttl-set 65; then
+			IPV4_ALL_OK=false
+			break
+		fi
+		add_ipt_rule iptables -I POSTROUTING -o "$IFACE" -j TTL --ttl-inc 1 || true
+	done
+	if [ "$IPV4_ALL_OK" = "true" ]; then
+		IPV4_OK=true
+		log_msg "Applied IPv4 TTL rules via iptables"
+	else
+		log_msg "iptables TTL target unavailable (kernel likely lacks CONFIG_NETFILTER_XT_TARGET_HL)"
+	fi
+fi
+
+if command -v ip6tables >/dev/null 2>&1; then
+	IPV6_ALL_OK=true
+	for IFACE in rndis+ ncm+ usb+ wlan1 wlan2 ap0 ap_br+ swlan+ softap+ bt-pan eth+; do
+		if ! add_ipt_rule ip6tables -A PREROUTING ! -p icmpv6 -i "$IFACE" -j HL --hl-set 65; then
+			IPV6_ALL_OK=false
+			break
+		fi
+		add_ipt_rule ip6tables -I POSTROUTING ! -p icmpv6 -o "$IFACE" -j HL --hl-inc 1 || true
+	done
+	if [ "$IPV6_ALL_OK" = "true" ]; then
+		IPV6_OK=true
+		log_msg "Applied IPv6 HL rules via ip6tables"
+	else
+		log_msg "ip6tables HL target unavailable (kernel likely lacks CONFIG_NETFILTER_XT_TARGET_HL)"
+	fi
+fi
+
+# Tier 2: nftables fallback if iptables/ip6tables TTL/HL targets are unavailable.
+if { [ "$IPV4_OK" != "true" ] || [ "$IPV6_OK" != "true" ]; } && command -v nft >/dev/null 2>&1; then
+	nft delete table inet tether_unblock 2>/dev/null || true
+	if nft -f - 2>/dev/null <<'EOF'
+table inet tether_unblock {
+	chain prerouting {
+		type filter hook prerouting priority mangle; policy accept;
+		iifname { "rndis*", "ncm*", "usb*", "wlan1", "wlan2", "ap0", "ap_br*", "swlan*", "softap*", "bt-pan", "eth*" } ip ttl set 65
+		iifname { "rndis*", "ncm*", "usb*", "wlan1", "wlan2", "ap0", "ap_br*", "swlan*", "softap*", "bt-pan", "eth*" } meta l4proto != ipv6-icmp ip6 hoplimit set 65
+	}
+}
+EOF
+	then
+		IPV4_OK=true
+		IPV6_OK=true
+		log_msg "Applied IPv4 TTL and IPv6 HL rules via nftables"
+	else
+		nft delete table inet tether_unblock 2>/dev/null || true
+		log_msg "nftables TTL/HL mangling unavailable on this kernel"
+	fi
+fi
+
+# Tier 3: /proc sysctl fallback when kernel lacks both xt_HL and nft TTL/HL mangling.
+if [ "$IPV4_OK" != "true" ]; then
+	if [ -w /proc/sys/net/ipv4/ip_default_ttl ]; then
+		echo 64 > /proc/sys/net/ipv4/ip_default_ttl
+	fi
+	log_msg "Fallback: set /proc/sys/net/ipv4/ip_default_ttl=64 (provisioning/DUN/offload bypass still active)"
+fi
+
+if [ "$IPV6_OK" != "true" ]; then
+	if [ -w /proc/sys/net/ipv6/conf/all/hop_limit ]; then
+		echo 64 > /proc/sys/net/ipv6/conf/all/hop_limit
+	fi
+	if [ -w /proc/sys/net/ipv6/conf/default/hop_limit ]; then
+		echo 64 > /proc/sys/net/ipv6/conf/default/hop_limit
+	fi
+	log_msg "Fallback: set IPv6 default hop_limit=64 (provisioning/DUN/offload bypass still active)"
+fi
+
+log_msg "tether_unblock finished (IPv4_OK=${IPV4_OK}, IPv6_OK=${IPV6_OK})"

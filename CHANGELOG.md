@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.2
+- Add Android 17+ (API 37+) and modern Pixel (including Pixel 9/10/11 Pro) compatibility
+- Fix `tether_dun_required` and `tether_entitlement_check_state` to use `settings put global` instead of `resetprop`
+- Disable tethering hardware acceleration (`tether_offload_disabled=1`) and Tethering APEX eBPF offload (`override_tether_enable_bpf_offload=false`) so forwarded packets pass through netfilter
+- Expand tethering interface list (`ncm+`, `usb+`, `wlan2`, `ap_br+`, `swlan+`, `softap+`, `eth+`) and exclude primary STA interface `wlan0`
+- Normalize inbound tethered TTL/HL to 65 in PREROUTING (so Windows TTL=128 and Unix TTL=64 clients both exit cellular uplink at 64) with idempotent `-C` rule checks
+- Add `nftables` (`nft`) fallback when `iptables`/`ip6tables` `xt_HL` targets are unavailable, plus `/proc` sysctl fallback and diagnostic logging (`service.log`)
+- Add `action.sh` for one-tap status inspection and rule re-application in Magisk v28+/v31+, KernelSU, and APatch
+- Update `uninstall.sh` to clean up `Settings.Global`, `device_config`, `nftables`, and legacy properties
+
 ## v2.1
 - Add CHANGELOG.md for Magisk Manager update notes
 - Add pre-commit hook for ShellCheck and version consistency checks
