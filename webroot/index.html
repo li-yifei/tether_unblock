@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tether Unblock</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #181c24;
+    --card-border: #262c38;
+    --text: #eef2f8;
+    --muted: #98a2b3;
+    --accent: #6ea8fe;
+    --accent-bg: rgba(110, 168, 254, 0.14);
+    --ok: #3ddc84;
+    --ok-bg: rgba(61, 220, 132, 0.14);
+    --warn: #ffb74d;
+    --warn-bg: rgba(255, 183, 77, 0.14);
+    --err: #ff6b6b;
+    --err-bg: rgba(255, 107, 107, 0.14);
+    --btn: #252b37;
+    --btn-hover: #303848;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f6fa;
+      --card: #ffffff;
+      --card-border: #e2e8f0;
+      --text: #111827;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-bg: rgba(37, 99, 235, 0.1);
+      --ok: #15803d;
+      --ok-bg: rgba(21, 128, 61, 0.1);
+      --warn: #b45309;
+      --warn-bg: rgba(180, 83, 9, 0.1);
+      --err: #b91c1c;
+      --err-bg: rgba(185, 28, 28, 0.1);
+      --btn: #eef2f7;
+      --btn-hover: #e2e8f0;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    padding: 16px 14px 36px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px; }
+  .title { font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }
+  .ver-badge {
+    font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+    background: var(--accent-bg); color: var(--accent);
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    padding: 14px;
+  }
+  .card-title {
+    font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+    color: var(--muted); margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .kv-grid { display: grid; grid-template-columns: 1fr auto; gap: 7px 12px; align-items: center; }
+  .kv-k { color: var(--muted); font-size: 13px; }
+  .kv-v { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; text-align: right; word-break: break-all; }
+  .pill {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 10px; }
+  .chip {
+    border: 1px solid var(--card-border); background: var(--btn); color: var(--text);
+    padding: 6px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .chip.active { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .input {
+    width: 84px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--card-border);
+    background: var(--bg); color: var(--text); font-size: 13px; text-transform: uppercase;
+    font-family: ui-monospace, monospace;
+  }
+  .btn {
+    border: none; border-radius: 10px; padding: 9px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer; background: var(--btn); color: var(--text); transition: opacity 0.15s;
+  }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .note { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 8px; color: var(--muted); }
+  pre.log {
+    margin: 0; padding: 10px; border-radius: 10px; background: var(--bg);
+    border: 1px solid var(--card-border); font-family: ui-monospace, monospace;
+    font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word;
+    max-height: 240px; overflow-y: auto; color: var(--text);
+  }
+  .toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    background: #1f2937; color: #fff; padding: 9px 16px; border-radius: 999px;
+    font-size: 13px; font-weight: 500; box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+    opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 99;
+    max-width: 90vw; text-align: center;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div class="title">Tether Unblock</div>
+    <span class="ver-badge" id="modVer">Loading...</span>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>设备与运行状态</span>
+      <span class="pill ok" id="bridgeBadge">检测中</span>
+    </div>
+    <div class="kv-grid">
+      <div class="kv-k">设备 / Android</div><div class="kv-v" id="deviceInfo">-</div>
+      <div class="kv-k">内核版本</div><div class="kv-v" id="kernelInfo">-</div>
+      <div class="kv-k">noprovisioning</div><div class="kv-v" id="propNoprov">-</div>
+      <div class="kv-k">tether_dun_required</div><div class="kv-v" id="setDun">-</div>
+      <div class="kv-k">tether_offload_disabled</div><div class="kv-v" id="setOffload">-</div>
+      <div class="kv-k">bpf_offload_override</div><div class="kv-v" id="cfgBpf">-</div>
+      <div class="kv-k">当前 Wi-Fi 国家码</div><div class="kv-v" id="wifiCc">-</div>
+    </div>
+    <div class="btn-row">
+      <button class="btn primary" id="btnReapply">立即重应用规则</button>
+      <button class="btn" id="btnRefresh">刷新状态</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>Wi-Fi 热点 5 GHz / 6 GHz 频段解禁</span></div>
+    <div class="chips" id="ccChips">
+      <button class="chip" data-cc="US">US (5/6 GHz)</button>
+      <button class="chip" data-cc="GB">GB</button>
+      <button class="chip" data-cc="AU">AU</button>
+      <button class="chip" data-cc="TW">TW</button>
+      <button class="chip" data-cc="JP">JP</button>
+      <button class="chip" data-cc="OFF">OFF (系统默认)</button>
+    </div>
+    <div class="row">
+      <input class="input" id="customCc" maxlength="8" placeholder="US">
+      <button class="btn primary" id="btnSaveCc">保存并应用</button>
+    </div>
+    <label class="checkbox-row">
+      <input type="checkbox" id="chkRestartWifi" checked>
+      应用后自动开关一次 Wi-Fi 使新国家码立即生效
+    </label>
+    <p class="note">提示：Pixel 硬件单热点无法同时开启 5 GHz 与 6 GHz 监听，仅支持在热点「速度与兼容性」中二选一（2.4+5 GHz 或 6 GHz）；切换国家码后如选项未刷新，请开关一次热点。</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>热更新 (Hot Update)</span>
+      <span class="pill warn" id="updateBadge">未检查</span>
+    </div>
+    <div class="kv-grid">
+      <div class="kv-k">更新源</div><div class="kv-v">li-yifei/tether_unblock (master)</div>
+      <div class="kv-k">本地版本</div><div class="kv-v" id="localVer">-</div>
+      <div class="kv-k">远端版本</div><div class="kv-v" id="remoteVer">-</div>
+    </div>
+    <div class="btn-row">
+      <button class="btn" id="btnCheckUpdate">检查更新</button>
+      <button class="btn primary" id="btnHotUpdate">一键热更新并重载</button>
+    </div>
+    <p class="note">直接拉取最新脚本与 WebUI，经完整性与语法校验后原子替换并立即热重载，无需重启手机。</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>运行日志 (service.log)</span>
+      <button class="btn" id="btnRefreshLog" style="padding:4px 10px;font-size:12px;">刷新</button>
+    </div>
+    <pre class="log" id="logBox">Loading...</pre>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const MODDIR = '/data/adb/modules/tether_unblock';
+  const $ = (id) => document.getElementById(id);
+
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(window.__toastTimer);
+    window.__toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  function getBridge() {
+    return window.ksu || window.apatch || window.mmrl || window.kernelsu || null;
+  }
+
+  function execShell(cmd) {
+    return new Promise((resolve, reject) => {
+      const bridge = getBridge();
+      if (!bridge || typeof bridge.exec !== 'function') {
+        reject(new Error('Root WebUI bridge unavailable'));
+        return;
+      }
+      const cb = '__tu_cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+      window[cb] = (errno, stdout, stderr) => {
+        try { delete window[cb]; } catch (_) {}
+        resolve({
+          errno: Number(errno),
+          stdout: String(stdout == null ? '' : stdout),
+          stderr: String(stderr == null ? '' : stderr)
+        });
+      };
+      try {
+        bridge.exec(cmd, '{}', cb);
+      } catch (e) {
+        try { delete window[cb]; } catch (_) {}
+        reject(e);
+      }
+    });
+  }
+
+  function setActiveChip(cc) {
+    const upper = (cc || 'US').toUpperCase();
+    $('customCc').value = upper;
+    document.querySelectorAll('#ccChips .chip').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.cc === upper);
+    });
+  }
+
+  async function refreshStatus() {
+    const bridge = getBridge();
+    if (!bridge) {
+      $('bridgeBadge').textContent = '无 Root Bridge';
+      $('bridgeBadge').className = 'pill err';
+      $('logBox').textContent = '请在 KernelSU / APatch / Magisk (KsuWebUI) 中打开此页面。';
+      return;
+    }
+    $('bridgeBadge').textContent = '已连接';
+    $('bridgeBadge').className = 'pill ok';
+
+    const script = [
+      'echo "VER=$(grep ^version= ' + MODDIR + '/module.prop | head -n1 | cut -d= -f2-)"',
+      'echo "VC=$(grep ^versionCode= ' + MODDIR + '/module.prop | head -n1 | cut -d= -f2-)"',
+      'echo "MODEL=$(getprop ro.product.model)"',
+      'echo "REL=$(getprop ro.build.version.release)"',
+      'echo "SDK=$(getprop ro.build.version.sdk)"',
+      'echo "KERN=$(uname -r)"',
+      'echo "NOPROV=$(getprop net.tethering.noprovisioning)"',
+      'echo "DUN=$(settings get global tether_dun_required 2>/dev/null)"',
+      'echo "OFFLOAD=$(settings get global tether_offload_disabled 2>/dev/null)"',
+      'echo "BPF=$(device_config get tethering override_tether_enable_bpf_offload 2>/dev/null)"',
+      'echo "WIFICC=$(cmd wifi get-country-code 2>/dev/null | tr -d "\\r\\n")"',
+      'echo "CFG_CC=$(cat ' + MODDIR + '/wifi_country 2>/dev/null | tr -d " \\t\\r\\n")"'
+    ].join('; ');
+
+    try {
+      const res = await execShell(script);
+      const map = {};
+      res.stdout.split('\n').forEach((line) => {
+        const idx = line.indexOf('=');
+        if (idx > 0) map[line.slice(0, idx)] = line.slice(idx + 1).trim();
+      });
+      const verStr = (map.VER || '?') + ' (' + (map.VC || '?') + ')';
+      $('modVer').textContent = map.VER || '?';
+      $('localVer').textContent = verStr;
+      $('deviceInfo').textContent = (map.MODEL || '?') + ' / Android ' + (map.REL || '?') + ' (API ' + (map.SDK || '?') + ')';
+      $('kernelInfo').textContent = map.KERN || '?';
+      $('propNoprov').textContent = map.NOPROV || 'unset';
+      $('setDun').textContent = map.DUN || 'unset';
+      $('setOffload').textContent = map.OFFLOAD || 'unset';
+      $('cfgBpf').textContent = map.BPF || 'unset';
+      $('wifiCc').textContent = map.WIFICC || 'unknown';
+      setActiveChip(map.CFG_CC || 'US');
+    } catch (e) {
+      showToast('读取状态失败: ' + e.message);
+    }
+    await refreshLog();
+  }
+
+  async function refreshLog() {
+    try {
+      const res = await execShell('cat ' + MODDIR + '/service.log 2>/dev/null || echo "(暂无日志)"');
+      $('logBox').textContent = res.stdout.trim() || '(暂无日志)';
+    } catch (e) {
+      $('logBox').textContent = '读取日志失败: ' + e.message;
+    }
+  }
+
+  async function reapplyRules() {
+    $('btnReapply').disabled = true;
+    showToast('正在重新应用规则...');
+    try {
+      await execShell('sh ' + MODDIR + '/service.sh');
+      showToast('规则已重新应用');
+      await refreshStatus();
+    } catch (e) {
+      showToast('执行失败: ' + e.message);
+    } finally {
+      $('btnReapply').disabled = false;
+    }
+  }
+
+  async function saveCountryCode() {
+    const raw = $('customCc').value.trim().toUpperCase();
+    if (!/^(OFF|DISABLED|[A-Z]{2})$/.test(raw)) {
+      showToast('请输入有效的两位国家码 (如 US/GB/AU) 或 OFF');
+      return;
+    }
+    $('btnSaveCc').disabled = true;
+    try {
+      const restartWifi = $('chkRestartWifi').checked;
+      let cmd = 'printf "%s\\n" "' + raw + '" > ' + MODDIR + '/wifi_country && sh ' + MODDIR + '/service.sh';
+      if (restartWifi) {
+        cmd += ' && svc wifi disable && sleep 1 && svc wifi enable';
+      }
+      await execShell(cmd);
+      showToast('已应用 Wi-Fi 国家码: ' + raw);
+      await refreshStatus();
+    } catch (e) {
+      showToast('应用失败: ' + e.message);
+    } finally {
+      $('btnSaveCc').disabled = false;
+    }
+  }
+
+  async function checkUpdate() {
+    $('btnCheckUpdate').disabled = true;
+    $('updateBadge').textContent = '检查中...';
+    $('updateBadge').className = 'pill warn';
+    try {
+      const res = await execShell('sh ' + MODDIR + '/hotupdate.sh check');
+      if (res.errno !== 0) {
+        $('updateBadge').textContent = '检查失败';
+        $('updateBadge').className = 'pill err';
+        showToast(res.stdout.trim() || res.stderr.trim() || '检查更新失败');
+        return;
+      }
+      const map = {};
+      res.stdout.split('\n').forEach((line) => {
+        const idx = line.indexOf('=');
+        if (idx > 0) map[line.slice(0, idx)] = line.slice(idx + 1).trim();
+      });
+      $('localVer').textContent = (map.LOCAL_VERSION || '?') + ' (' + (map.LOCAL_VERSION_CODE || '?') + ')';
+      $('remoteVer').textContent = (map.REMOTE_VERSION || '?') + ' (' + (map.REMOTE_VERSION_CODE || '?') + ')';
+      const lvc = Number(map.LOCAL_VERSION_CODE || 0);
+      const rvc = Number(map.REMOTE_VERSION_CODE || 0);
+      if (rvc > lvc) {
+        $('updateBadge').textContent = '有新版本';
+        $('updateBadge').className = 'pill warn';
+        showToast('发现新版本 ' + map.REMOTE_VERSION);
+      } else {
+        $('updateBadge').textContent = '已是最新';
+        $('updateBadge').className = 'pill ok';
+        showToast('当前已是最新版本（也可强制拉取 master 最新提交）');
+      }
+    } catch (e) {
+      $('updateBadge').textContent = '异常';
+      $('updateBadge').className = 'pill err';
+      showToast('检查异常: ' + e.message);
+    } finally {
+      $('btnCheckUpdate').disabled = false;
+    }
+  }
+
+  async function runHotUpdate() {
+    $('btnHotUpdate').disabled = true;
+    $('updateBadge').textContent = '热更新中...';
+    $('updateBadge').className = 'pill warn';
+    showToast('正在拉取最新代码并热重载...');
+    try {
+      const res = await execShell('sh ' + MODDIR + '/hotupdate.sh apply');
+      if (res.errno !== 0) {
+        $('updateBadge').textContent = '热更新失败';
+        $('updateBadge').className = 'pill err';
+        showToast(res.stdout.trim() || res.stderr.trim() || '热更新失败');
+        await refreshLog();
+        return;
+      }
+      $('updateBadge').textContent = '热更新成功';
+      $('updateBadge').className = 'pill ok';
+      showToast('热更新完成，正在刷新页面...');
+      setTimeout(() => location.reload(), 900);
+    } catch (e) {
+      $('updateBadge').textContent = '异常';
+      $('updateBadge').className = 'pill err';
+      showToast('热更新异常: ' + e.message);
+    } finally {
+      $('btnHotUpdate').disabled = false;
+    }
+  }
+
+  document.querySelectorAll('#ccChips .chip').forEach((btn) => {
+    btn.addEventListener('click', () => setActiveChip(btn.dataset.cc));
+  });
+  $('btnReapply').addEventListener('click', reapplyRules);
+  $('btnRefresh').addEventListener('click', refreshStatus);
+  $('btnRefreshLog').addEventListener('click', refreshLog);
+  $('btnSaveCc').addEventListener('click', saveCountryCode);
+  $('btnCheckUpdate').addEventListener('click', checkUpdate);
+  $('btnHotUpdate').addEventListener('click', runHotUpdate);
+
+  refreshStatus();
+})();
+</script>
+</body>
+</html>

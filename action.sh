@@ -26,6 +26,9 @@ if command -v cmd >/dev/null 2>&1; then
 	echo "  wifi.country_code                   = $(cmd wifi get-country-code 2>/dev/null)"
 fi
 echo ""
+echo "Tip: Open WebUI in KernelSU/APatch/KsuWebUI or run:"
+echo "  sh ${MODDIR}/hotupdate.sh apply"
+echo ""
 if [ -f "$LOGFILE" ]; then
 	echo "Service Log:"
 	cat "$LOGFILE"

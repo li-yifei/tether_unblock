@@ -1,9 +1,11 @@
 # Changelog
 
 ## v2.3
-- Unlock 5 GHz and 6 GHz Wi-Fi hotspot bands on restricted regions (e.g., Japan) via `cmd wifi force-country-code enabled US` (configurable via optional `wifi_country` file, or `OFF` to disable)
+- Add self-contained offline WebUI (`webroot/index.html`) for KernelSU, APatch, MMRL, and Magisk (via KsuWebUIStandalone / WebUI X) with live status, Wi-Fi country code switcher, rule re-apply, and `service.log` viewer
+- Add zero-reboot hot-update engine (`hotupdate.sh`) pulling latest scripts and WebUI from `li-yifei/tether_unblock` (`master`) with staged syntax/integrity validation and automatic live reload
+- Unlock 5 GHz and 6 GHz Wi-Fi hotspot band options on restricted regions (e.g., Japan) via `cmd wifi force-country-code enabled US` (configurable via WebUI or optional `wifi_country` file, or `OFF` to disable)
 - Restore automatic Wi-Fi country code on module uninstall (`cmd wifi force-country-code disabled`)
-- Display active Wi-Fi country code in `action.sh` status output
+- Display active Wi-Fi country code and hot-update command hint in `action.sh`
 
 ## v2.2
 - Add Android 17+ (API 37+) and modern Pixel (including Pixel 9/10/11 Pro) compatibility
