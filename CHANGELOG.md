@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.3
+- Unlock 5 GHz and 6 GHz Wi-Fi hotspot bands on restricted regions (e.g., Japan) via `cmd wifi force-country-code enabled US` (configurable via optional `wifi_country` file, or `OFF` to disable)
+- Restore automatic Wi-Fi country code on module uninstall (`cmd wifi force-country-code disabled`)
+- Display active Wi-Fi country code in `action.sh` status output
+
 ## v2.2
 - Add Android 17+ (API 37+) and modern Pixel (including Pixel 9/10/11 Pro) compatibility
 - Fix `tether_dun_required` and `tether_entitlement_check_state` to use `settings put global` instead of `resetprop`

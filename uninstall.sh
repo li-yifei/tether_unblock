@@ -20,6 +20,10 @@ if command -v device_config >/dev/null 2>&1; then
 	device_config delete tethering override_tether_enable_bpf_offload 2>/dev/null || true
 fi
 
+if command -v cmd >/dev/null 2>&1; then
+	cmd wifi force-country-code disabled >/dev/null 2>&1 || true
+fi
+
 if command -v nft >/dev/null 2>&1; then
 	nft delete table inet tether_unblock 2>/dev/null || true
 fi

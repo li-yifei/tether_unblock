@@ -22,6 +22,9 @@ fi
 if command -v device_config >/dev/null 2>&1; then
 	echo "  tethering.bpf_offload_override      = $(device_config get tethering override_tether_enable_bpf_offload 2>/dev/null)"
 fi
+if command -v cmd >/dev/null 2>&1; then
+	echo "  wifi.country_code                   = $(cmd wifi get-country-code 2>/dev/null)"
+fi
 echo ""
 if [ -f "$LOGFILE" ]; then
 	echo "Service Log:"

@@ -2,6 +2,7 @@
 
 MODDIR="${0%/*}"
 LOGFILE="${MODDIR}/service.log"
+COUNTRY_FILE="${MODDIR}/wifi_country"
 PATH="/data/adb/magisk:/data/adb/ksu/bin:/data/adb/ap/bin:${PATH}"
 export PATH
 
@@ -24,7 +25,7 @@ else
 	log_msg "WARNING: resetprop not found; skipping net.tethering.noprovisioning"
 fi
 
-# Wait for boot to complete before applying settings and netfilter rules.
+# Wait for boot to complete before applying settings, Wi-Fi country code, and netfilter rules.
 until [ "$(getprop sys.boot_completed)" = "1" ]; do
 	sleep 1
 done
@@ -53,6 +54,37 @@ fi
 if command -v device_config >/dev/null 2>&1; then
 	device_config put tethering override_tether_enable_bpf_offload false 2>/dev/null
 	log_msg "Applied device_config: tethering/override_tether_enable_bpf_offload=false"
+fi
+
+# Unlock 5 GHz / 6 GHz Wi-Fi hotspot bands by forcing Wi-Fi regulatory country code.
+# Defaults to US (supports 5 GHz + 6 GHz SoftAP on Pixel); override by placing a 2-letter
+# ISO code (e.g., GB, AU) or OFF in ${MODDIR}/wifi_country.
+WIFI_CC="US"
+if [ -r "$COUNTRY_FILE" ]; then
+	READ_CC="$(tr -d ' \t\r\n' < "$COUNTRY_FILE" | tr '[:lower:]' '[:upper:]')"
+	if [ -n "$READ_CC" ]; then
+		WIFI_CC="$READ_CC"
+	fi
+fi
+
+if command -v cmd >/dev/null 2>&1; then
+	WIFI_WAIT=0
+	while [ "$WIFI_WAIT" -lt 30 ]; do
+		if cmd wifi get-country-code >/dev/null 2>&1; then
+			break
+		fi
+		WIFI_WAIT=$((WIFI_WAIT + 1))
+		sleep 1
+	done
+
+	if [ "$WIFI_CC" = "OFF" ] || [ "$WIFI_CC" = "DISABLED" ]; then
+		cmd wifi force-country-code disabled >/dev/null 2>&1 || true
+		log_msg "Wi-Fi country code override disabled by config"
+	elif cmd wifi force-country-code enabled "$WIFI_CC" >/dev/null 2>&1; then
+		log_msg "Unlocked 5/6 GHz hotspot bands via cmd wifi force-country-code enabled ${WIFI_CC}"
+	else
+		log_msg "WARNING: cmd wifi force-country-code enabled ${WIFI_CC} failed"
+	fi
 fi
 
 add_ipt_rule() {
