@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Tether Unblock</title>
 <style>
   :root {
@@ -112,6 +112,10 @@
     max-width: 90vw; text-align: center;
   }
   .toast.show { opacity: 1; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) {
+    .toast, .btn { transition: none; }
+  }
 </style>
 </head>
 <body>
@@ -143,7 +147,7 @@
 
   <div class="card">
     <div class="card-title"><span>Wi-Fi 热点 5 GHz / 6 GHz 频段解禁</span></div>
-    <div class="chips" id="ccChips">
+    <div class="chips" id="ccChips" role="group" aria-label="国家码预设">
       <button class="chip" data-cc="US">US (5/6 GHz)</button>
       <button class="chip" data-cc="GB">GB</button>
       <button class="chip" data-cc="AU">AU</button>
@@ -152,7 +156,7 @@
       <button class="chip" data-cc="OFF">OFF (系统默认)</button>
     </div>
     <div class="row">
-      <input class="input" id="customCc" maxlength="8" placeholder="US">
+      <input class="input" id="customCc" aria-label="自定义国家码" maxlength="8" placeholder="US">
       <button class="btn primary" id="btnSaveCc">保存并应用</button>
     </div>
     <label class="checkbox-row">
@@ -188,7 +192,7 @@
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script>
 (function () {
@@ -235,8 +239,14 @@
   function setActiveChip(cc) {
     const upper = (cc || 'US').toUpperCase();
     $('customCc').value = upper;
+    reflectChip(upper);
+  }
+
+  function reflectChip(upper) {
     document.querySelectorAll('#ccChips .chip').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.cc === upper);
+      const selected = btn.dataset.cc === upper;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-pressed', String(selected));
     });
   }
 
@@ -405,6 +415,8 @@
   document.querySelectorAll('#ccChips .chip').forEach((btn) => {
     btn.addEventListener('click', () => setActiveChip(btn.dataset.cc));
   });
+  reflectChip($('customCc').value.toUpperCase());
+  $('customCc').addEventListener('input', (event) => reflectChip(event.target.value.toUpperCase()));
   $('btnReapply').addEventListener('click', reapplyRules);
   $('btnRefresh').addEventListener('click', refreshStatus);
   $('btnRefreshLog').addEventListener('click', refreshLog);
